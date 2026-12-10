@@ -78,13 +78,13 @@ function renderDocuments(documents) {
     (doc.text?'<p>'+esc(doc.text)+'</p>':'')+(doc.table?table(doc.table):'')+
     (doc.links?'<ul class="notes">'+doc.links.map(([label,url])=>'<li><a href="'+esc(url)+'">'+esc(label)+'</a></li>').join('')+'</ul>':'')+'</article>').join('');
 }
-function contractAnnex() {
-  const media=base+'/media/';
+function contractAnnex(contract) {
   return '<section class="contract-annex" aria-labelledby="contract-annex-title">'+
-    '<h2 id="contract-annex-title">Annexe 1 – Contrat de vente à compléter (extrait)</h2>'+
-    '<figure><img src="'+media+'annexe-contrat-page-134.jpg" width="780" height="650" alt="Fac-similé intégral du contrat de vente à compléter, avec les pointillés d’origine.">'+
-    '<figcaption>Source : Nathan, dossier 8, p. 134.</figcaption></figure>'+
-    '<a class="button secondary" href="'+media+'Annexe_1_Contrat_de_vente_AER.pdf" download>Télécharger l’annexe en PDF</a></section>';
+    '<h2 id="contract-annex-title">Annexe 1 – '+esc(contract.title)+'</h2>'+
+    '<div class="contract-text"><p><strong>'+esc(contract.heading)+'</strong></p>'+
+    contract.paragraphs.map(paragraph=>'<p>'+esc(paragraph)+'</p>').join('')+'</div>'+
+    '<p class="notes">Source : Nathan, dossier 8, p. 134.</p>'+
+    '<a class="button secondary" href="'+base+'/media/Annexe_1_Contrat_de_vente_AER.pdf" download>Télécharger l’annexe en PDF</a></section>';
 }
 function renderFiches(fiches) {
   return fiches.map(fiche=>'<article class="mission-document"><h3>'+esc(fiche.title)+'</h3><dl class="learning-points">'+
@@ -118,7 +118,7 @@ function render() {
       '<section><h2>Consigne de la mission</h2><p>'+esc(m.instruction)+'</p><h3>Objectifs et résultat attendu</h3>'+list(m.goals)+'<p class="expected">'+esc(m.workspace.expected)+'</p></section>'+
       '<section><h2>Documents de travail</h2><article class="mission-document"><h3>Données du cas</h3><p>'+esc(m.resources)+'</p>'+(m.table?table(m.table):'')+'<h3>'+esc(m.workspace.document)+'</h3><p>'+esc(m.workspace.reference)+'</p></article>'+
       renderDocuments(m.documents || [])+'</section>';
-    if (id===2) content+=contractAnnex();
+    if (id===2 && m.contract) content+=contractAnnex(m.contract);
     if (student) {
       content+='<section><h2>Espace de travail</h2><p>Complétez les trois parties et enregistrez votre travail en bas du formulaire.</p>'+workspaceForm(m.workspace.blocks)+'</section>'+
         '<section><h2>Synthèse individuelle guidée</h2><p>Reformulez les notions et les gestes professionnels que vous pourriez réutiliser dans une autre vente. Vos réponses alimenteront la synthèse du dossier.</p>'+guidedForm(m.learning,missionNotes()[id])+'</section>'+synthesisForm(id)+quizSection(5);
@@ -209,22 +209,111 @@ async function startQuiz(mission) {
     });
   } catch(error) {out.textContent=error.message;start.disabled=false;}
 }
+const teacherHeadings=['Date','Nom','Prénom','Mission','Type','Résultat','Réponses'];
+function teacherRow(record) {
+  const {submitted_at,surname,given_name,mission,kind,total,score,answers}=record;
+  const types={activity:'Activités',guide:'Synthèse individuelle',overview:'Synthèse du dossier',quiz:'QCM'};
+  return [new Date(submitted_at).toLocaleString('fr-FR'),surname,given_name,
+    mission||(kind==='overview'?'Dossier':'Final'),types[kind]||kind,
+    total?score+'/'+total:'',JSON.parse(answers).map(x=>typeof x==='string'?x:x.question+' — '+x.selected).join('\n')];
+}
+function exportTeacherCsv(rows,archived) {
+  const quote=value=>{
+    let text=String(value ?? '');
+    if(/^[\s]*[=+@-]|^[\t\r\n]/.test(text))text="'"+text;
+    return '"'+text.replaceAll('"','""')+'"';
+  };
+  const csv='\ufeff'+[teacherHeadings,...rows].map(row=>row.map(quote).join(';')).join('\r\n');
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=archived?'Dossier8_reponses_archivees.csv':'Dossier8_reponses.csv';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function teacherTable(records) {
+  return '<div class="table"><table class="teacher-table"><thead><tr><th scope="col" class="teacher-check"><input id="select-all" type="checkbox" aria-label="Sélectionner toutes les remises affichées"></th>'+
+    teacherHeadings.map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+
+    records.map((record,i)=>'<tr><td class="teacher-check"><input type="checkbox" name="remise" value="'+esc(record.id)+'" aria-label="Sélectionner la remise '+(i+1)+'"></td>'+
+      teacherRow(record).map(value=>'<td>'+esc(value)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+}
 function renderTeacher() {
-  main.innerHTML=hero('Terminale MCV B · Dossier 8','Espace enseignant','Consultez les activités, les synthèses individuelles et les résultats des QCM.')+
+  main.innerHTML=hero('Terminale MCV B · Dossier 8','Espace enseignant','Consultez et gérez les remises des élèves.')+
     '<section><form id="teacher"><label>Code enseignant<input type="password" name="code" required autocomplete="off" maxlength="80"></label><button type="submit">Afficher les réponses</button>'+status+'</form><div id="records"></div></section>';
-  formHandler(document.querySelector('#teacher'),async(data,out)=>{
-    const target=document.querySelector('#records');
-    target.replaceChildren();
-    const rows=(await api('teacher',{code:data.get('code')})).map(r=>[new Date(r.submitted_at).toLocaleString('fr-FR'),r.surname,r.given_name,r.mission||(r.kind==='overview'?'Dossier':'Final'),({activity:'Activités',guide:'Synthèse individuelle',overview:'Synthèse du dossier',quiz:'QCM'})[r.kind],r.total? r.score+'/'+r.total:'',JSON.parse(r.answers).map(x=>typeof x==='string'?x:x.question+' — '+x.selected).join('\n')]);
-    out.textContent=rows.length+' remise(s).';
-    const headings=['Date','Nom','Prénom','Mission','Type','Résultat','Réponses'];
-    target.innerHTML='<p><button id="csv">Exporter en CSV</button> <button id="pdf" class="secondary">Imprimer ou enregistrer en PDF</button></p>'+table([headings,...rows]);
+  const form=document.querySelector('#teacher');
+  const target=document.querySelector('#records');
+  let records=[], archived=false, busy=false;
+  async function load(code) {
+    records=await api('teacher',{code,includeArchived:true});
+  }
+  function showRecords(code, message='') {
+    const visible=records.filter(row=>Boolean(row.archived_at)===archived);
+    const archiveCount=records.filter(row=>row.archived_at).length;
+    const action=archived?'restore':'archive';
+    target.innerHTML='<div class="teacher-toolbar" aria-label="Vue des remises">'+
+      '<button type="button" class="secondary" id="active-view" aria-pressed="'+!archived+'">Actives ('+(records.length-archiveCount)+')</button> '+
+      '<button type="button" class="secondary" id="archive-view" aria-pressed="'+archived+'">Archivées ('+archiveCount+')</button></div>'+
+      '<p><button type="button" id="csv">Exporter en CSV</button> <button type="button" id="pdf" class="secondary">Imprimer ou enregistrer en PDF</button></p>'+
+      '<div class="teacher-toolbar"><button type="button" id="change-state" disabled>'+(archived?'Restaurer la sélection':'Archiver la sélection')+'</button> '+
+      '<button type="button" id="delete-records" class="danger" disabled>Supprimer la sélection</button> <span id="selected-count">0 sélectionnée</span></div>'+
+      '<p role="status" id="management-status">'+esc(message)+'</p>'+
+      (visible.length?teacherTable(visible):'<p>Aucune remise dans cette vue.</p>');
+    target.querySelector('#active-view').onclick=()=>{archived=false;showRecords(code);};
+    target.querySelector('#archive-view').onclick=()=>{archived=true;showRecords(code);};
+    target.querySelector('#csv').onclick=()=>exportTeacherCsv(visible.map(teacherRow),archived);
     target.querySelector('#pdf').onclick=()=>window.print();
-    target.querySelector('#csv').onclick=()=>{
-      const quote=x=>{let s=String(x);if(/^[\s]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
-      const url=URL.createObjectURL(new Blob(['\ufeff'+[headings,...rows].map(row=>row.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
-      const a=document.createElement('a');a.href=url;a.download='Dossier8_reponses.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+    const checks=Array.from(target.querySelectorAll('input[name=remise]'));
+    const selectAll=target.querySelector('#select-all');
+    const change=target.querySelector('#change-state');
+    const remove=target.querySelector('#delete-records');
+    const selected=()=>checks.filter(box=>box.checked).map(box=>box.value);
+    function refreshSelection(){
+      const count=selected().length;
+      change.disabled=remove.disabled=busy||!count;
+      if(selectAll){
+        selectAll.checked=count===checks.length;
+        selectAll.indeterminate=count>0&&count<checks.length;
+      }
+      target.querySelector('#selected-count').textContent=count+(count===1?' sélectionnée':' sélectionnées');
+    }
+    if(selectAll) selectAll.onchange=()=>{
+      checks.forEach(box=>{box.checked=selectAll.checked;});
+      refreshSelection();
     };
+    checks.forEach(box=>{box.onchange=refreshSelection;});
+    change.onclick=()=>manage(action);
+    remove.onclick=()=>manage('delete');
+    async function manage(operation){
+      const ids=selected();
+      if(busy||!ids.length)return;
+      if(operation==='delete'&&!window.confirm('Supprimer définitivement la sélection ('+ids.length+' remise(s)) ?'))return;
+      busy=true;
+      const feedback=target.querySelector('#management-status');
+      const controls=[...target.querySelectorAll('button,input'),...form.querySelectorAll('button,input')];
+      controls.forEach(control=>{control.disabled=true;});
+      try{
+        const {changed}=await api('teacher/manage',{code,action:operation,ids,
+          ...(operation==='delete'?{confirmation:'delete'}:{})});
+        await load(code);
+        busy=false;
+        showRecords(code,changed+' remise(s) '+({archive:'archivée(s)',restore:'restaurée(s)',delete:'supprimée(s)'})[operation]+'.');
+      }catch(error){
+        feedback.className='error';
+        feedback.textContent=error.message;
+      }finally{
+        busy=false;
+        controls.forEach(control=>{control.disabled=false;});
+        if(change.isConnected)refreshSelection();
+      }
+    }
+  }
+  formHandler(form,async(data,out)=>{
+    target.replaceChildren();
+    const code=data.get('code');
+    await load(code);
+    archived=false;
+    out.textContent=records.length+' remise(s) chargée(s).';
+    showRecords(code);
   });
 }
 api('lessons').then(result=>{missions=result;render();}).catch(error=>{main.textContent=error.message;});

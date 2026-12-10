@@ -39,9 +39,32 @@ function formHandler(form, handler) {
   };
 }
 const status = '<p role="status" aria-live="polite"></p>';
-function answerForm(prompts, kind) {
-  return '<form id="'+kind+'">'+prompts.map((prompt,i)=>'<label>'+prompt+'<textarea name="a'+i+'" required maxlength="2500"></textarea></label>').join('')+
-    '<button type="submit">Enregistrer '+(kind==='guide'?'ma synthèse':'mes activités')+'</button>'+status+'</form>';
+function field(label,name,{long=false,money=false}={}) {
+  const hint=money?' <span class="unit">Montant en euros</span>':'';
+  return '<label>'+esc(label)+hint+(long
+    ? '<textarea name="'+name+'" required maxlength="700" rows="3"></textarea>'
+    : '<input name="'+name+'" required maxlength="200"'+(money?' inputmode="decimal" pattern="[0-9]+([,.][0-9]{1,2})?" placeholder="0,00"':'')+'>')+'</label>';
+}
+function workspaceForm(blocks) {
+  return '<form id="activity">'+blocks.map((block,i)=>'<fieldset><legend>'+ (i+1)+'. '+esc(block.title)+'</legend>'+
+    (block.text?'<p>'+esc(block.text)+'</p>':'')+'<div class="work-grid">'+block.fields.map((label,j)=>
+      '<div class="'+(block.long?.includes(j)?'wide':'')+'">'+field(label,'b'+i+'f'+j,{long:block.long?.includes(j),money:block.money||j<block.numeric})+'</div>').join('')+
+    '</div></fieldset>').join('')+'<button type="submit">Enregistrer mon travail</button>'+status+'</form>';
+}
+function guidedForm(rows) {
+  const body=rows.map(([cue,question],i)=>'<tr><th scope="row">'+esc(cue)+'</th><td>'+field(question,'a'+i,{long:true})+'</td></tr>').join('');
+  return '<form id="guide"><div class="table"><table class="guide"><thead><tr><th scope="col">Indice à utiliser</th><th scope="col">Votre réponse</th></tr></thead><tbody>'+body+'</tbody></table></div>'+
+    '<button type="submit">Enregistrer ma synthèse</button>'+status+'</form>';
+}
+function homeContent() {
+  const lead=hero('Dossier 8 · Conseiller et vendre','Mettre en place les modalités de règlement et de livraison',
+    'Vous travaillez au service Ventes Business d’IKEA, à Morschwiller-le-Bas. Votre mission est d’accompagner un client professionnel depuis son premier devis jusqu’à la livraison.');
+  const picture='<figure class="store"><img src="https://www.eiffage.com/files/live/sites/eiffagev2/files/Actualites/ikea-mulhouse-inauguration_1.jpg" alt="Façade bleue et jaune du magasin IKEA près de Mulhouse" width="1000" height="560"><figcaption>Magasin IKEA de l’agglomération de Mulhouse · <a href="https://www.eiffage.com/medias/actualites/un-nouvel-ikea-a-mulhouse-signe-eiffage-construction">Source de la photographie : Eiffage</a></figcaption></figure>';
+  const context='<section><h2>Contexte professionnel</h2><p>Maxime Lémy, artisan décorateur, souhaite meubler les espaces de travail de ses clients. Il commande six références de mobilier. Vous prenez en charge son dossier : chiffrer l’offre, formaliser l’accord, préparer la facture, expliquer les garanties et le paiement, puis confirmer la livraison.</p><p>Toutes les données utiles sont intégrées aux missions. Ouvrez votre session avec votre nom et votre prénom, complétez le document de travail de chaque mission, puis enregistrez votre synthèse individuelle et faites le QCM.</p></section>';
+  const skills='<section><h2>Compétences travaillées</h2><p>Bac professionnel Métiers du commerce et de la vente · Bloc 1 « Conseiller et vendre ».</p>'+
+    table([['Compétence','Résultat attendu dans le dossier'],['Réaliser la vente et formaliser l’accord','Un devis chiffré et un contrat qui précise les engagements.'],['Assurer l’exécution de la vente','Une facture vérifiée, une proposition de paiement expliquée et un créneau compatible avec les contraintes.'],['Rassurer le client et prendre congé','Une réponse précise sur la garantie et une confirmation de livraison exploitable.']])+
+    '<p class="notes"><a href="https://eduscol.education.fr/referentiels-professionnels/BacPro_MetCoVe/Annexes_BacPro_MetCoVe.pdf#page=22">Consulter le référentiel national (Éduscol)</a></p></section>';
+  return lead+picture+context+skills;
 }
 function studentHeader() {
   if (student) return '<div class="session"><span>Session élève · <strong>'+esc(student.given_name)+' '+esc(student.surname)+'</strong></span><button class="secondary" id="logout">Fermer la session</button></div>';
@@ -53,24 +76,24 @@ function synthesisForm(mission) {
 function render() {
   nav.innerHTML=[['/','Accueil'],...missions.map((m,i)=>['/mission/'+(i+1),'Mission '+(i+1)+' · '+m.title]),['/synthese','Synthèse du dossier'],['/qcm-final','QCM final']].map(([url,label])=>'<a '+(url===pagePath?'aria-current="page" ':'')+'href="'+base+url+(base&&url!=='/'?'/':'')+'">'+esc(label)+'</a>').join('');
   if (teacher) { renderTeacher(); return; }
-  let content = hero('Dossier 8 · Conseiller et vendre','Mettre en place les modalités de règlement et de livraison','Suivez une commande IKEA Business, du devis à la réception des colis.');
+  let content = '';
   if (validMission) {
     const m=missions[id-1];
-    content=hero('Mission '+id+' · Manuel Nathan, p. '+m.pages,m.title,m.scenario)+
-      '<section><h2>Objectifs</h2>'+list(m.goals)+'</section><section><h2>Documents de travail</h2><p>'+esc(m.resources)+'</p>'+(m.table?table(m.table):'')+
+    content=hero('Mission '+id,m.title,m.scenario)+
+      '<section><h2>Objectifs et résultat attendu</h2>'+list(m.goals)+'<p class="expected">'+esc(m.workspace.expected)+'</p></section><section><h2>Documents de travail</h2><p>'+esc(m.resources)+'</p>'+(m.table?table(m.table):'')+'<h3>'+esc(m.workspace.document)+'</h3><p>'+esc(m.workspace.reference)+'</p>'+
       (id===4?'<p><a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F18954">Service Public · Les garanties du consommateur</a></p>':'')+'</section>';
     if (student) {
-      content+='<section><h2>Activités</h2>'+answerForm(m.tasks.map((x,i)=>(i+1)+'. '+esc(x)),'activity')+'</section>'+
-        '<section><h2>Synthèse individuelle guidée</h2><p>Utilisez les indices du tableau. Répondez en une ou deux phrases par ligne, puis enregistrez votre synthèse.</p>'+table([['Indice à utiliser','Question à traiter'],...m.guide])+answerForm(m.guide.map(([_,q],i)=>(i+1)+'. '+esc(q)),'guide')+'</section>'+synthesisForm(id)+quizSection(5);
+      content+='<section><h2>Espace de travail</h2><p>Complétez les trois parties et enregistrez votre travail en bas du formulaire.</p>'+workspaceForm(m.workspace.blocks)+'</section>'+
+        '<section><h2>Synthèse individuelle guidée</h2><p>Utilisez les indices du tableau et répondez en une ou deux phrases par ligne.</p>'+guidedForm(m.guide)+'</section>'+synthesisForm(id)+quizSection(5);
     }
   } else if (final) {
     content=hero('Dossier 8','QCM final','20 questions couvrent les six missions. Une seule réponse est attendue par question. Le corrigé commenté s’affiche après validation.')+(student?quizSection(20):'');
   } else if (overview) {
     content=hero('Dossier 8','Synthèse du dossier','Revoyez les documents, calculs et décisions du parcours avant de passer au QCM final.')+(student?synthesisForm(0):'');
   } else {
-    content+='<section><h2>Les six missions</h2><div class="grid">'+missions.map((m,i)=>'<a class="card" href="'+base+'/mission/'+(i+1)+(base?'/':'')+'"><strong>Mission '+(i+1)+'</strong><br>'+esc(m.title)+'</a>').join('')+'</div><p>Support pédagogique adapté du dossier 8 du manuel Nathan, p. 131–144. Les prix et conditions servent au scénario de classe.</p></section>';
+    content=homeContent()+'<section><h2>Les six missions</h2><div class="grid">'+missions.map((m,i)=>'<a class="card" href="'+base+'/mission/'+(i+1)+(base?'/':'')+'"><strong>Mission '+(i+1)+'</strong><br>'+esc(m.title)+'</a>').join('')+'</div></section>';
   }
-  main.innerHTML=studentHeader()+content;
+  main.innerHTML=(!validMission&&!final&&!overview ? content+studentHeader() : content.replace('</div>','</div>'+studentHeader()));
   const login=document.querySelector('#login');
   if (login) formHandler(login,async data=>{
     student=await api('session', Object.fromEntries(data));
@@ -81,7 +104,9 @@ function render() {
   ['activity','guide'].forEach(kind=>{
     const form=document.getElementById(kind);
     if (form) formHandler(form,async(data,out)=>{
-      await api('answers',{...student,mission:id,kind,answers:[...data.values()]});
+      const answers=kind==='activity' ? missions[id-1].workspace.blocks.map((block,i)=>
+        block.fields.map((label,j)=>label+' : '+data.get('b'+i+'f'+j)).join('\n')) : [...data.values()];
+      await api('answers',{...student,mission:id,kind,answers});
       out.className='ok';out.textContent='Réponses enregistrées.';
     });
   });
@@ -107,15 +132,16 @@ async function startQuiz(mission) {
   try {
     const {questions,ticket}=await api('quiz/'+mission);
     if (!out.isConnected) return;
-    out.innerHTML='<form>'+questions.map((q,i)=>'<fieldset><legend>'+ (i+1)+'. '+esc(q.question)+'</legend>'+
-      q.choices.map((choice,j)=>'<label><input type="radio" name="q'+i+'" value="'+j+'" required>'+esc(choice)+'</label>').join('')+'</fieldset>').join('')+
+    out.innerHTML='<form>'+questions.map((q,i)=>'<fieldset class="question"><legend>Question '+(i+1)+' sur '+questions.length+'</legend><p class="question-context">'+esc(q.context)+'</p><p class="question-stem">'+esc(q.question)+'</p>'+
+      q.choices.map((choice,j)=>'<label class="choice"><input type="radio" name="q'+i+'" value="'+j+'" required><span>'+esc(choice)+'</span></label>').join('')+'</fieldset>').join('')+
       '<button type="submit">Valider et voir le corrigé</button>'+status+'</form><div id="correction"></div>';
     formHandler(out.querySelector('form'),async(data,statusNode)=>{
       const result=await api('grade',{...student,mission,ticket,choices:[...data.values()].map(Number)});
       statusNode.textContent='Tentative enregistrée. Résultat '+result.score+' / '+questions.length+'.';
       out.querySelectorAll('input').forEach(input=>input.disabled=true);
       out.querySelector('button').remove();
-      document.querySelector('#correction').innerHTML='<div class="result"><h3>Corrigé</h3>'+list(result.feedback.map((f,i)=>questions[i].question+' — Votre réponse : '+f.selected+' · Réponse attendue : '+f.correct+' · '+f.explanation),'ol')+'</div>';
+      document.querySelector('#correction').innerHTML='<div class="result"><h3>Corrigé · '+result.score+' / '+questions.length+'</h3><ol>'+result.feedback.map((f,i)=>
+        '<li><strong>'+esc(questions[i].question)+'</strong><p>Votre réponse : '+esc(f.selected)+'<br>Réponse attendue : '+esc(f.correct)+'<br>'+esc(f.explanation)+'</p></li>').join('')+'</ol></div>';
       start.textContent='Nouvelle tentative';start.disabled=false;
       statusNode.scrollIntoView({block:'center'});
     });

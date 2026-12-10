@@ -78,6 +78,26 @@ function renderDocuments(documents) {
     (doc.text?'<p>'+esc(doc.text)+'</p>':'')+(doc.table?table(doc.table):'')+
     (doc.links?'<ul class="notes">'+doc.links.map(([label,url])=>'<li><a href="'+esc(url)+'">'+esc(label)+'</a></li>').join('')+'</ul>':'')+'</article>').join('');
 }
+function contractAnnex() {
+  return `<section class="contract-annex" aria-labelledby="contract-annex-title">
+    <h2 id="contract-annex-title">Annexe 1 – Contrat de vente à compléter (extrait)</h2>
+    <p>Utilisez ce modèle pour repérer les informations à saisir dans l’espace de travail ci-dessous. Appuyez-vous sur le devis accepté et les documents juridiques de la mission.</p>
+    <div class="contract-extract">
+      <h3>Identification des parties</h3>
+      <p><strong>Le vendeur.</strong> IKEA, place du Renne, 68790 Morschwiller-le-Bas, représentée par Mme Bugni, directrice.</p>
+      <p><strong>Le client.</strong> Entreprise ou nom de l’acheteur&nbsp;: <span class="contract-blank">à compléter</span>. Représentant, le cas échéant&nbsp;: <span class="contract-blank">à compléter</span>.</p>
+      <h3>Objet et prix de la vente</h3>
+      <p>IKEA s’engage à livrer les marchandises suivantes&nbsp;: <span class="contract-blank">désignations et quantités à compléter</span>.</p>
+      <p>Prix total hors taxes&nbsp;: <span class="contract-blank">montant à compléter</span> € HT.</p>
+      <h3>Règlement et livraison</h3>
+      <p>L’acheteur règle selon les modalités et le délai convenus entre les parties. IKEA livre les produits convenus au client dans les deux semaines qui suivent la date d’achat, sauf cas de force majeure.</p>
+      <h3>Garanties et responsabilité</h3>
+      <p>Les conditions générales de vente annexées à ce contrat précisent les garanties. Si une partie ne respecte pas un engagement ou ne l’exécute qu’en partie, sa responsabilité contractuelle peut être engagée selon les circonstances.</p>
+      <p>Fait à Morschwiller-le-Bas, le <span class="contract-blank">date à compléter</span>, en deux exemplaires, un pour chaque partie.</p>
+    </div>
+    <p class="notes">Extrait pédagogique adapté de l’annexe 1 du dossier 8, Nathan, p. 134.</p>
+  </section>`;
+}
 function renderFiches(fiches) {
   return fiches.map(fiche=>'<article class="mission-document"><h3>'+esc(fiche.title)+'</h3><dl class="learning-points">'+
     fiche.points.map(([label,text])=>'<dt>'+esc(label)+'</dt><dd>'+esc(text)+'</dd>').join('')+
@@ -110,6 +130,7 @@ function render() {
       '<section><h2>Consigne de la mission</h2><p>'+esc(m.instruction)+'</p><h3>Objectifs et résultat attendu</h3>'+list(m.goals)+'<p class="expected">'+esc(m.workspace.expected)+'</p></section>'+
       '<section><h2>Documents de travail</h2><article class="mission-document"><h3>Données du cas</h3><p>'+esc(m.resources)+'</p>'+(m.table?table(m.table):'')+'<h3>'+esc(m.workspace.document)+'</h3><p>'+esc(m.workspace.reference)+'</p></article>'+
       renderDocuments(m.documents || [])+'</section>';
+    if (id===2) content+=contractAnnex();
     if (student) {
       content+='<section><h2>Espace de travail</h2><p>Complétez les trois parties et enregistrez votre travail en bas du formulaire.</p>'+workspaceForm(m.workspace.blocks)+'</section>'+
         '<section><h2>Synthèse individuelle guidée</h2><p>Reformulez les notions et les gestes professionnels que vous pourriez réutiliser dans une autre vente. Vos réponses alimenteront la synthèse du dossier.</p>'+guidedForm(m.learning,missionNotes()[id])+'</section>'+synthesisForm(id)+quizSection(5);

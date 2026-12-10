@@ -51,10 +51,37 @@ function workspaceForm(blocks) {
       '<div class="'+(block.long?.includes(j)?'wide':'')+'">'+field(label,'b'+i+'f'+j,{long:block.long?.includes(j),money:block.money||j<block.numeric})+'</div>').join('')+
     '</div></fieldset>').join('')+'<button type="submit">Enregistrer mon travail</button>'+status+'</form>';
 }
-function guidedForm(rows) {
-  const body=rows.map(([cue,question],i)=>'<tr><th scope="row">'+esc(cue)+'</th><td>'+field(question,'a'+i,{long:true})+'</td></tr>').join('');
-  return '<form id="guide"><div class="table"><table class="guide"><thead><tr><th scope="col">Indice à utiliser</th><th scope="col">Votre réponse</th></tr></thead><tbody>'+body+'</tbody></table></div>'+
+const notesKey = 'd8learning';
+function missionNotes() {
+  try {return JSON.parse(sessionStorage.getItem(notesKey)) || {};} catch {return {};}
+}
+function guidedForm(rows, saved) {
+  const body=rows.map(([topic,source,question],i)=>'<tr><th scope="row">'+esc(topic)+'</th>'+
+    '<td><p class="notes">'+esc(source)+'</p><label>'+esc(question)+
+    '<textarea name="a'+i+'" required maxlength="700" rows="3">'+esc(saved?.[i])+'</textarea></label></td></tr>').join('');
+  return '<form id="guide"><div class="table"><table class="guide"><thead><tr><th scope="col">Ce que vous devez vous approprier</th><th scope="col">Votre synthèse</th></tr></thead><tbody>'+body+'</tbody></table></div>'+
     '<button type="submit">Enregistrer ma synthèse</button>'+status+'</form>';
+}
+function dossierForm() {
+  const notes=missionNotes();
+  return '<section><h2>Construire ma synthèse du dossier</h2><p>Rédigez une méthode réutilisable pour traiter la commande d’un autre client professionnel, du devis à la livraison. Pour chaque étape, indiquez ce que vous faites, ce que vous vérifiez et ce que vous transmettez à l’étape suivante.</p><p>Vos synthèses de mission enregistrées dans cet onglet sont proposées ci-dessous. Si une note manque, appuyez-vous sur la fiche de la mission ou sur votre travail précédent.</p><form id="dossier-guide">'+
+    missions.map((m,i)=>{
+      const saved=notes[i+1];
+      return '<fieldset><legend>'+ (i+1)+'. '+esc(m.title)+'</legend>'+
+        (saved?'<details><summary>Relire ma synthèse de mission</summary>'+list(saved,'ol')+'</details>':
+          '<p><a href="'+base+'/mission/'+(i+1)+(base?'/':'')+'">Revoir la synthèse de la mission '+(i+1)+'</a></p>')+
+        field(m.transfer,'m'+(i+1),{long:true})+'</fieldset>';
+    }).join('')+'<button type="submit">Enregistrer la synthèse du dossier</button>'+status+'</form></section>';
+}
+function renderDocuments(documents) {
+  return documents.map(doc=>'<article class="mission-document"><h3>'+esc(doc.title)+'</h3>'+
+    (doc.text?'<p>'+esc(doc.text)+'</p>':'')+(doc.table?table(doc.table):'')+
+    (doc.links?'<ul class="notes">'+doc.links.map(([label,url])=>'<li><a href="'+esc(url)+'">'+esc(label)+'</a></li>').join('')+'</ul>':'')+'</article>').join('');
+}
+function renderFiches(fiches) {
+  return fiches.map(fiche=>'<article class="mission-document"><h3>'+esc(fiche.title)+'</h3><dl class="learning-points">'+
+    fiche.points.map(([label,text])=>'<dt>'+esc(label)+'</dt><dd>'+esc(text)+'</dd>').join('')+
+    '</dl><details><summary>Application au cas IKEA</summary><p>'+esc(fiche.example)+'</p></details></article>').join('');
 }
 function homeContent() {
   const lead=hero('Dossier 8 · Conseiller et vendre','Mettre en place les modalités de règlement et de livraison',
@@ -79,17 +106,18 @@ function render() {
   let content = '';
   if (validMission) {
     const m=missions[id-1];
-    content=hero('Mission '+id,m.title,m.scenario)+
-      '<section><h2>Objectifs et résultat attendu</h2>'+list(m.goals)+'<p class="expected">'+esc(m.workspace.expected)+'</p></section><section><h2>Documents de travail</h2><p>'+esc(m.resources)+'</p>'+(m.table?table(m.table):'')+'<h3>'+esc(m.workspace.document)+'</h3><p>'+esc(m.workspace.reference)+'</p>'+
-      (id===4?'<p><a href="https://www.service-public.gouv.fr/particuliers/vosdroits/F18954">Service Public · Les garanties du consommateur</a></p>':'')+'</section>';
+    content=hero('Mission '+id,m.title,m.context || m.scenario)+
+      '<section><h2>Consigne de la mission</h2><p>'+esc(m.instruction)+'</p><h3>Objectifs et résultat attendu</h3>'+list(m.goals)+'<p class="expected">'+esc(m.workspace.expected)+'</p></section>'+
+      '<section><h2>Documents de travail</h2><article class="mission-document"><h3>Données du cas</h3><p>'+esc(m.resources)+'</p>'+(m.table?table(m.table):'')+'<h3>'+esc(m.workspace.document)+'</h3><p>'+esc(m.workspace.reference)+'</p></article>'+
+      renderDocuments(m.documents || [])+'</section>';
     if (student) {
       content+='<section><h2>Espace de travail</h2><p>Complétez les trois parties et enregistrez votre travail en bas du formulaire.</p>'+workspaceForm(m.workspace.blocks)+'</section>'+
-        '<section><h2>Synthèse individuelle guidée</h2><p>Utilisez les indices du tableau et répondez en une ou deux phrases par ligne.</p>'+guidedForm(m.guide)+'</section>'+synthesisForm(id)+quizSection(5);
+        '<section><h2>Synthèse individuelle guidée</h2><p>Reformulez les notions et les gestes professionnels que vous pourriez réutiliser dans une autre vente. Vos réponses alimenteront la synthèse du dossier.</p>'+guidedForm(m.learning,missionNotes()[id])+'</section>'+synthesisForm(id)+quizSection(5);
     }
   } else if (final) {
     content=hero('Dossier 8','QCM final','20 questions couvrent les six missions. Une seule réponse est attendue par question. Le corrigé commenté s’affiche après validation.')+(student?quizSection(20):'');
   } else if (overview) {
-    content=hero('Dossier 8','Synthèse du dossier','Revoyez les documents, calculs et décisions du parcours avant de passer au QCM final.')+(student?synthesisForm(0):'');
+    content=hero('Dossier 8','Synthèse du dossier','Revoyez les documents, calculs et décisions du parcours avant de passer au QCM final.')+(student?dossierForm()+synthesisForm(0):'');
   } else {
     content=homeContent()+'<section><h2>Les six missions</h2><div class="grid">'+missions.map((m,i)=>'<a class="card" href="'+base+'/mission/'+(i+1)+(base?'/':'')+'"><strong>Mission '+(i+1)+'</strong><br>'+esc(m.title)+'</a>').join('')+'</div></section>';
   }
@@ -97,26 +125,35 @@ function render() {
   const login=document.querySelector('#login');
   if (login) formHandler(login,async data=>{
     student=await api('session', Object.fromEntries(data));
+    sessionStorage.removeItem(notesKey);
     sessionStorage.setItem('d8identity',JSON.stringify(student));render();
   });
   const logout=document.querySelector('#logout');
-  if (logout) logout.onclick=()=>{sessionStorage.removeItem('d8identity');student=null;render();};
+  if (logout) logout.onclick=()=>{sessionStorage.removeItem('d8identity');sessionStorage.removeItem(notesKey);student=null;render();};
   ['activity','guide'].forEach(kind=>{
     const form=document.getElementById(kind);
     if (form) formHandler(form,async(data,out)=>{
       const answers=kind==='activity' ? missions[id-1].workspace.blocks.map((block,i)=>
         block.fields.map((label,j)=>label+' : '+data.get('b'+i+'f'+j)).join('\n')) : [...data.values()];
       await api('answers',{...student,mission:id,kind,answers});
-      out.className='ok';out.textContent='Réponses enregistrées.';
+      if(kind==='guide'&&form.isConnected){
+        sessionStorage.setItem(notesKey,JSON.stringify({...missionNotes(),[id]:answers}));
+      }
+      out.className='ok';out.textContent=kind==='guide'?'Synthèse enregistrée et disponible dans la synthèse du dossier.':'Réponses enregistrées.';
     });
+  });
+  const dossierGuide=document.querySelector('#dossier-guide');
+  if (dossierGuide) formHandler(dossierGuide,async(data,out)=>{
+    await api('answers',{...student,mission:0,kind:'overview',answers:[...data.values()]});
+    out.className='ok';out.textContent='Synthèse du dossier enregistrée.';
   });
   const synth=document.querySelector('#synthesis');
   if (synth) formHandler(synth,async(data,out)=>{
     const target=document.querySelector('#synthesis-result');
     target.replaceChildren();
-    const {summary}=await api('summary',{mission:overview?0:id,code:data.get('code')});
+    const {summary,fiches}=await api('summary',{mission:overview?0:id,code:data.get('code')});
     out.textContent='Synthèse déverrouillée.';
-    target.innerHTML=list(summary,'ol')+'<button type="button" class="secondary" id="print">Imprimer ou enregistrer en PDF</button>';
+    target.innerHTML=(fiches?renderFiches(fiches):list(summary,'ol'))+'<button type="button" class="secondary" id="print">Imprimer ou enregistrer en PDF</button>';
     document.querySelector('#print').onclick=()=>window.print();
   });
   const start=document.querySelector('#start-quiz');
@@ -153,7 +190,7 @@ function renderTeacher() {
   formHandler(document.querySelector('#teacher'),async(data,out)=>{
     const target=document.querySelector('#records');
     target.replaceChildren();
-    const rows=(await api('teacher',{code:data.get('code')})).map(r=>[new Date(r.submitted_at).toLocaleString('fr-FR'),r.surname,r.given_name,r.mission||'Final',({activity:'Activités',guide:'Synthèse individuelle',quiz:'QCM'})[r.kind],r.total? r.score+'/'+r.total:'',JSON.parse(r.answers).map(x=>typeof x==='string'?x:x.question+' — '+x.selected).join('\n')]);
+    const rows=(await api('teacher',{code:data.get('code')})).map(r=>[new Date(r.submitted_at).toLocaleString('fr-FR'),r.surname,r.given_name,r.mission||(r.kind==='overview'?'Dossier':'Final'),({activity:'Activités',guide:'Synthèse individuelle',overview:'Synthèse du dossier',quiz:'QCM'})[r.kind],r.total? r.score+'/'+r.total:'',JSON.parse(r.answers).map(x=>typeof x==='string'?x:x.question+' — '+x.selected).join('\n')]);
     out.textContent=rows.length+' remise(s).';
     const headings=['Date','Nom','Prénom','Mission','Type','Résultat','Réponses'];
     target.innerHTML='<p><button id="csv">Exporter en CSV</button> <button id="pdf" class="secondary">Imprimer ou enregistrer en PDF</button></p>'+table([headings,...rows]);

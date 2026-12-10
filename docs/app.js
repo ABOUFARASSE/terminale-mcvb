@@ -79,24 +79,12 @@ function renderDocuments(documents) {
     (doc.links?'<ul class="notes">'+doc.links.map(([label,url])=>'<li><a href="'+esc(url)+'">'+esc(label)+'</a></li>').join('')+'</ul>':'')+'</article>').join('');
 }
 function contractAnnex() {
-  return `<section class="contract-annex" aria-labelledby="contract-annex-title">
-    <h2 id="contract-annex-title">Annexe 1 – Contrat de vente à compléter (extrait)</h2>
-    <p>Utilisez ce modèle pour repérer les informations à saisir dans l’espace de travail ci-dessous. Appuyez-vous sur le devis accepté et les documents juridiques de la mission.</p>
-    <div class="contract-extract">
-      <h3>Identification des parties</h3>
-      <p><strong>Le vendeur.</strong> IKEA, place du Renne, 68790 Morschwiller-le-Bas, représentée par Mme Bugni, directrice.</p>
-      <p><strong>Le client.</strong> Entreprise ou nom de l’acheteur&nbsp;: <span class="contract-blank">à compléter</span>. Représentant, le cas échéant&nbsp;: <span class="contract-blank">à compléter</span>.</p>
-      <h3>Objet et prix de la vente</h3>
-      <p>IKEA s’engage à livrer les marchandises suivantes&nbsp;: <span class="contract-blank">désignations et quantités à compléter</span>.</p>
-      <p>Prix total hors taxes&nbsp;: <span class="contract-blank">montant à compléter</span> € HT.</p>
-      <h3>Règlement et livraison</h3>
-      <p>L’acheteur règle selon les modalités et le délai convenus entre les parties. IKEA livre les produits convenus au client dans les deux semaines qui suivent la date d’achat, sauf cas de force majeure.</p>
-      <h3>Garanties et responsabilité</h3>
-      <p>Les conditions générales de vente annexées à ce contrat précisent les garanties. Si une partie ne respecte pas un engagement ou ne l’exécute qu’en partie, sa responsabilité contractuelle peut être engagée selon les circonstances.</p>
-      <p>Fait à Morschwiller-le-Bas, le <span class="contract-blank">date à compléter</span>, en deux exemplaires, un pour chaque partie.</p>
-    </div>
-    <p class="notes">Extrait pédagogique adapté de l’annexe 1 du dossier 8, Nathan, p. 134.</p>
-  </section>`;
+  const media=base+'/media/';
+  return '<section class="contract-annex" aria-labelledby="contract-annex-title">'+
+    '<h2 id="contract-annex-title">Annexe 1 – Contrat de vente à compléter (extrait)</h2>'+
+    '<figure><img src="'+media+'annexe-contrat-page-134.jpg" width="780" height="650" alt="Fac-similé intégral du contrat de vente à compléter, avec les pointillés d’origine.">'+
+    '<figcaption>Source : Nathan, dossier 8, p. 134.</figcaption></figure>'+
+    '<a class="button secondary" href="'+media+'Annexe_1_Contrat_de_vente_AER.pdf" download>Télécharger l’annexe en PDF</a></section>';
 }
 function renderFiches(fiches) {
   return fiches.map(fiche=>'<article class="mission-document"><h3>'+esc(fiche.title)+'</h3><dl class="learning-points">'+
@@ -174,8 +162,24 @@ function render() {
     target.replaceChildren();
     const {summary,fiches}=await api('summary',{mission:overview?0:id,code:data.get('code')});
     out.textContent='Synthèse déverrouillée.';
-    target.innerHTML=(fiches?renderFiches(fiches):list(summary,'ol'))+'<button type="button" class="secondary" id="print">Imprimer ou enregistrer en PDF</button>';
-    document.querySelector('#print').onclick=()=>window.print();
+    target.innerHTML=(fiches?renderFiches(fiches):list(summary,'ol'))+'<button type="button" class="secondary" id="download-fiche">Télécharger la synthèse en PDF</button>';
+    const button=document.querySelector('#download-fiche');
+    button.onclick=async()=>{
+      button.disabled=true;
+      try{
+        const mission=overview?0:id;
+        const response=await fetch(apiOrigin+'/api/summary',{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({mission,code:data.get('code'),format:'pdf'})
+        });
+        if(!response.ok||!response.headers.get('Content-Type')?.startsWith('application/pdf')) throw Error('PDF temporairement indisponible.');
+        const url=URL.createObjectURL(await response.blob());
+        const link=document.createElement('a');
+        link.href=url;link.download=mission?'Synthese_Mission_'+mission+'_AER.pdf':'Synthese_Dossier_8_AER.pdf';
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(url),2000);
+      }catch(error){out.textContent=error.message;}finally{button.disabled=false;}
+    };
   });
   const start=document.querySelector('#start-quiz');
   if (start) start.onclick=()=>startQuiz(final?0:id);

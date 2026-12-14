@@ -46,7 +46,16 @@ function field(label,name,{long=false,money=false}={}) {
     : '<input name="'+name+'" required maxlength="200"'+(money?' inputmode="decimal" pattern="[0-9]+([,.][0-9]{1,2})?" placeholder="0,00"':'')+'>')+'</label>';
 }
 const savedWorkKey='d8missionPdf';
-const downloadableMission=id===1||id===2;
+const missionExports=[
+  ['le devis','Devis'],
+  ['le contrat','Contrat_de_vente'],
+  ['la facture','Facture'],
+  ['la fiche de garantie','Fiche_de_garantie'],
+  ['la simulation de paiement','Simulation_de_paiement'],
+  ['la fiche de livraison','Fiche_de_livraison']
+];
+const missionExport=missionExports[id-1];
+const downloadableMission=Boolean(missionExport);
 let pdfTools;
 function savedMissionWork(){
   try{return JSON.parse(sessionStorage.getItem(savedWorkKey)) || {};}catch{return {};}
@@ -63,14 +72,14 @@ function loadPdfScript(path){
 async function downloadMissionWork(snapshot,lesson){
   if(!pdfTools)pdfTools=Promise.all([
     window.PDFLib?null:loadPdfScript('vendor/pdf-lib-1.17.1.min.js'),
-    typeof buildMissionPdf==='function'?null:loadPdfScript('mission-pdf.js?v=1')
+    typeof buildMissionPdf==='function'?null:loadPdfScript('mission-pdf.js?v=2')
   ]).catch(error=>{pdfTools=null;throw error;});
   await pdfTools;
   const bytes=await buildMissionPdf(window.PDFLib,id,snapshot,lesson);
   const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
   const link=document.createElement('a');
   link.href=url;
-  link.download=id===1?'Mission_1_Devis.pdf':'Mission_2_Contrat_de_vente.pdf';
+  link.download='Mission_'+id+'_'+missionExport[1]+'.pdf';
   link.click();
   setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
@@ -79,7 +88,7 @@ function workspaceForm(blocks) {
     (block.text?'<p>'+esc(block.text)+'</p>':'')+'<div class="work-grid">'+block.fields.map((label,j)=>
       '<div class="'+(block.long?.includes(j)?'wide':'')+'">'+field(label,'b'+i+'f'+j,{long:block.long?.includes(j),money:block.money||j<block.numeric})+'</div>').join('')+
     '</div></fieldset>').join('')+'<div class="work-actions"><button type="submit">Enregistrer mon travail</button>'+
-    (downloadableMission?'<button type="button" class="secondary" id="download-work" disabled>'+(id===1?'Télécharger le devis en PDF':'Télécharger le contrat en PDF')+'</button>':'')+
+    (downloadableMission?'<button type="button" class="secondary" id="download-work" disabled>'+('Télécharger '+missionExport[0]+' en PDF')+'</button>':'')+
     '</div>'+status+'</form>';
 }
 const notesKey = 'd8learning';

@@ -27,3 +27,5 @@ input,textarea,select{border-color:#7f7a73}.teacher-filter select{display:block;
 @media print{.teacher-filter,.teacher-actions{display:none!important}.layout{display:block}main>section{padding:0}}
 
 .pause-notice{margin:0 0 1rem;padding:.7rem 1rem;border-left:3px solid var(--nav);background:#eee}
+
+.work-actions{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}

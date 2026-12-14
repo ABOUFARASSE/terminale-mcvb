@@ -45,11 +45,42 @@ function field(label,name,{long=false,money=false}={}) {
     ? '<textarea name="'+name+'" required maxlength="700" rows="3"></textarea>'
     : '<input name="'+name+'" required maxlength="200"'+(money?' inputmode="decimal" pattern="[0-9]+([,.][0-9]{1,2})?" placeholder="0,00"':'')+'>')+'</label>';
 }
+const savedWorkKey='d8missionPdf';
+const downloadableMission=id===1||id===2;
+let pdfTools;
+function savedMissionWork(){
+  try{return JSON.parse(sessionStorage.getItem(savedWorkKey)) || {};}catch{return {};}
+}
+function loadPdfScript(path){
+  return new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src=base+'/'+path;
+    script.onload=resolve;
+    script.onerror=()=>{script.remove();reject(Error('Le téléchargement du PDF est momentanément indisponible. Réessayez.'));};
+    document.head.append(script);
+  });
+}
+async function downloadMissionWork(snapshot,lesson){
+  if(!pdfTools)pdfTools=Promise.all([
+    window.PDFLib?null:loadPdfScript('vendor/pdf-lib-1.17.1.min.js'),
+    typeof buildMissionPdf==='function'?null:loadPdfScript('mission-pdf.js?v=1')
+  ]).catch(error=>{pdfTools=null;throw error;});
+  await pdfTools;
+  const bytes=await buildMissionPdf(window.PDFLib,id,snapshot,lesson);
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=id===1?'Mission_1_Devis.pdf':'Mission_2_Contrat_de_vente.pdf';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
 function workspaceForm(blocks) {
   return '<form id="activity">'+blocks.map((block,i)=>'<fieldset><legend>'+ (i+1)+'. '+esc(block.title)+'</legend>'+
     (block.text?'<p>'+esc(block.text)+'</p>':'')+'<div class="work-grid">'+block.fields.map((label,j)=>
       '<div class="'+(block.long?.includes(j)?'wide':'')+'">'+field(label,'b'+i+'f'+j,{long:block.long?.includes(j),money:block.money||j<block.numeric})+'</div>').join('')+
-    '</div></fieldset>').join('')+'<button type="submit">Enregistrer mon travail</button>'+status+'</form>';
+    '</div></fieldset>').join('')+'<div class="work-actions"><button type="submit">Enregistrer mon travail</button>'+
+    (downloadableMission?'<button type="button" class="secondary" id="download-work" disabled>'+(id===1?'Télécharger le devis en PDF':'Télécharger le contrat en PDF')+'</button>':'')+
+    '</div>'+status+'</form>';
 }
 const notesKey = 'd8learning';
 function missionNotes() {
@@ -139,11 +170,30 @@ function render() {
   const login=document.querySelector('#login');
   if (login) formHandler(login,async data=>{
     student=await api('session', Object.fromEntries(data));
-    sessionStorage.removeItem(notesKey);
+    sessionStorage.removeItem(notesKey);sessionStorage.removeItem(savedWorkKey);
     sessionStorage.setItem('d8identity',JSON.stringify(student));render();
   });
   const logout=document.querySelector('#logout');
-  if (logout) logout.onclick=()=>{sessionStorage.removeItem('d8identity');sessionStorage.removeItem(notesKey);student=null;render();};
+  if (logout) logout.onclick=()=>{sessionStorage.removeItem('d8identity');sessionStorage.removeItem(notesKey);sessionStorage.removeItem(savedWorkKey);student=null;render();};
+  const download=document.querySelector('#download-work');
+  let savedWork=download?savedMissionWork()[id]:null;
+  if(download){
+    const activity=document.querySelector('#activity');
+    download.disabled=!savedWork;
+    if(savedWork)Object.entries(savedWork.values).forEach(([name,value])=>{
+      const control=activity.elements.namedItem(name);
+      if(control)control.value=value;
+    });
+    download.onclick=async()=>{
+      download.disabled=true;
+      const out=activity.querySelector('[role=status]');
+      try{
+        await downloadMissionWork(savedWork,missions[id-1]);
+        out.className='ok';out.textContent='Téléchargement de la dernière remise enregistrée lancé.';
+      }catch(error){out.className='error';out.textContent=error.message;}
+      finally{download.disabled=false;}
+    };
+  }
   ['activity','guide'].forEach(kind=>{
     const form=document.getElementById(kind);
     if (form) formHandler(form,async(data,out)=>{
@@ -152,6 +202,11 @@ function render() {
       await api('answers',{...student,mission:id,kind,answers});
       if(kind==='guide'&&form.isConnected){
         sessionStorage.setItem(notesKey,JSON.stringify({...missionNotes(),[id]:answers}));
+      }
+      if(kind==='activity'&&download?.isConnected){
+        savedWork={values:Object.fromEntries(data),student:{...student},savedAt:new Date().toISOString()};
+        try{sessionStorage.setItem(savedWorkKey,JSON.stringify({...savedMissionWork(),[id]:savedWork}));}catch{}
+        download.disabled=false;
       }
       out.className='ok';out.textContent=kind==='guide'?'Synthèse enregistrée et disponible dans la synthèse du dossier.':'Réponses enregistrées.';
     });

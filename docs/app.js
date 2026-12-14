@@ -237,27 +237,56 @@ function teacherTable(records) {
     records.map((record,i)=>'<tr><td class="teacher-check"><input type="checkbox" name="remise" value="'+esc(record.id)+'" aria-label="Sélectionner la remise '+(i+1)+'"></td>'+
       teacherRow(record).map(value=>'<td>'+esc(value)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 }
+function submissionFilter(value) {
+  const groups=[['Tous les rendus',[['','Toutes les activités'],['activity','Tous les travaux de mission'],['guide','Toutes les synthèses individuelles'],['quiz','Tous les QCM']]],...missions.map((m,i)=>{
+    const number=i+1;
+    return ['Mission '+number+' · '+m.title,[[':'+number,'Tous les rendus de la mission '+number],['activity:'+number,'Espace de travail · Mission '+number],['guide:'+number,'Synthèse individuelle · Mission '+number],['quiz:'+number,'QCM · Mission '+number]]];
+  }),['Dossier',[['overview:0','Synthèse du dossier'],['quiz:0','QCM final']]]];
+  return '<label for="submission-filter">Activité à récupérer</label><select id="submission-filter">'+groups.map(([group,options])=>
+    '<optgroup label="'+esc(group)+'">'+options.map(([key,label])=>'<option value="'+key+'"'+(key===value?' selected':'')+'>'+esc(label)+'</option>').join('')+'</optgroup>').join('')+'</select>';
+}
+function matchesSubmission(row,filter) {
+  const [kind,mission]=filter.split(':');
+  return (!kind||row.kind===kind)&&(mission===undefined||Number(row.mission)===Number(mission));
+}
 function renderTeacher() {
   main.innerHTML=hero('Terminale MCV B · Dossier 8','Espace enseignant','Consultez et gérez les remises des élèves.')+
     '<section><form id="teacher"><label>Code enseignant<input type="password" name="code" required autocomplete="off" maxlength="80"></label><button type="submit">Afficher les réponses</button>'+status+'</form><div id="records"></div></section>';
   const form=document.querySelector('#teacher');
   const target=document.querySelector('#records');
-  let records=[], archived=false, busy=false;
+  let records=[], archived=false, busy=false, filter='';
   async function load(code) {
     records=await api('teacher',{code,includeArchived:true});
   }
   function showRecords(code, message='') {
-    const visible=records.filter(row=>Boolean(row.archived_at)===archived);
+    const visible=records.filter(row=>Boolean(row.archived_at)===archived&&matchesSubmission(row,filter));
     const archiveCount=records.filter(row=>row.archived_at).length;
     const action=archived?'restore':'archive';
-    target.innerHTML='<div class="teacher-toolbar" aria-label="Vue des remises">'+
+    target.innerHTML='<div class="teacher-filter">'+submissionFilter(filter)+'</div><div class="teacher-toolbar" aria-label="Vue des remises">'+
       '<button type="button" class="secondary" id="active-view" aria-pressed="'+!archived+'">Actives ('+(records.length-archiveCount)+')</button> '+
       '<button type="button" class="secondary" id="archive-view" aria-pressed="'+archived+'">Archivées ('+archiveCount+')</button></div>'+
-      '<p><button type="button" id="csv">Exporter en CSV</button> <button type="button" id="pdf" class="secondary">Imprimer ou enregistrer en PDF</button></p>'+
+      '<p class="teacher-actions"><button type="button" class="secondary" id="refresh-records">Actualiser les réponses</button> '+
+      '<button type="button" id="csv"'+(visible.length?'':' disabled')+'>Télécharger le CSV</button> '+
+      '<button type="button" id="pdf" class="secondary"'+(visible.length?'':' disabled')+'>Imprimer ou enregistrer en PDF</button></p>'+
+      '<h2 class="results-heading">Réponses des élèves</h2><p class="results-count">'+visible.length+' remise(s) affichée(s)</p>'+
       '<div class="teacher-toolbar"><button type="button" id="change-state" disabled>'+(archived?'Restaurer la sélection':'Archiver la sélection')+'</button> '+
       '<button type="button" id="delete-records" class="danger" disabled>Supprimer la sélection</button> <span id="selected-count">0 sélectionnée</span></div>'+
       '<p role="status" id="management-status">'+esc(message)+'</p>'+
       (visible.length?teacherTable(visible):'<p>Aucune remise dans cette vue.</p>');
+    if(filter) target.querySelector('.results-heading').textContent=target.querySelector('#submission-filter').selectedOptions[0].textContent;
+    target.querySelector('#submission-filter').onchange=event=>{
+      filter=event.target.value;showRecords(code);target.querySelector('#submission-filter').focus();
+    };
+    target.querySelector('#refresh-records').onclick=async event=>{
+      const control=event.currentTarget;
+      const feedback=target.querySelector('#management-status');
+      const controls=[...target.querySelectorAll('button,input,select'),...form.querySelectorAll('button,input')];
+      const states=controls.map(element=>element.disabled);
+      controls.forEach(element=>{element.disabled=true;});
+      try{await load(code);showRecords(code,'Réponses actualisées.');}
+      catch(error){feedback.textContent=error.message;}
+      finally{if(control.isConnected)controls.forEach((element,i)=>{element.disabled=states[i];});}
+    };
     target.querySelector('#active-view').onclick=()=>{archived=false;showRecords(code);};
     target.querySelector('#archive-view').onclick=()=>{archived=true;showRecords(code);};
     target.querySelector('#csv').onclick=()=>exportTeacherCsv(visible.map(teacherRow),archived);
@@ -289,7 +318,7 @@ function renderTeacher() {
       if(operation==='delete'&&!window.confirm('Supprimer définitivement la sélection ('+ids.length+' remise(s)) ?'))return;
       busy=true;
       const feedback=target.querySelector('#management-status');
-      const controls=[...target.querySelectorAll('button,input'),...form.querySelectorAll('button,input')];
+      const controls=[...target.querySelectorAll('button,input,select'),...form.querySelectorAll('button,input')];
       controls.forEach(control=>{control.disabled=true;});
       try{
         const {changed}=await api('teacher/manage',{code,action:operation,ids,
@@ -312,6 +341,7 @@ function renderTeacher() {
     const code=data.get('code');
     await load(code);
     archived=false;
+    filter='';
     out.textContent=records.length+' remise(s) chargée(s).';
     showRecords(code);
   });

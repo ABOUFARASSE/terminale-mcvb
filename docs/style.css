@@ -3,3 +3,25 @@
 .mission-document{border-top:1px solid var(--line);margin:1rem 0 0;padding-top:1rem}.mission-document h3{margin:.35rem 0 .65rem}.learning-points dt{font-weight:750;margin:.65rem 0 .1rem}.learning-points dd{margin:0 0 .6rem}#dossier-guide details,.mission-document details{padding:.55rem .7rem;margin:.5rem 0;background:#edf4f6;border-radius:.35rem}details summary{cursor:pointer;font-weight:650}#guide td .notes{margin:.1rem 0 .4rem}#guide textarea{margin-bottom:0}
  .contract-annex figure{margin:0 0 1rem}.contract-annex img{display:block;width:100%;height:auto;max-width:780px}.contract-annex figcaption{font-size:.92rem;color:#425b6b;margin-top:.4rem}
 .contract-text{background:#f8fafb;border:1px solid var(--line);border-radius:.5rem;padding:1rem clamp(.8rem,3vw,1.5rem);font-family:Georgia,serif}.contract-text p{white-space:pre-line}.teacher-toolbar{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;margin:.6rem 0}.teacher-toolbar [aria-pressed=true]{background:var(--teal)}.teacher-toolbar .danger{background:#9e2626}.teacher-check{width:3rem}.teacher-check input{width:auto;margin:0 .2rem;accent-color:var(--teal)}.teacher-table td:last-child{white-space:pre-line}.teacher-toolbar button:disabled{cursor:default}@media print{.teacher-toolbar,.teacher-check{display:none}}
+
+/* Présentation des dossiers de commerce et de vente */
+@font-face{font-family:"Latin Modern Roman";src:url("/CDDLBMRC/fonts/lmroman10-regular.otf") format("opentype");font-weight:400;font-display:swap}
+@font-face{font-family:"Latin Modern Roman";src:url("/CDDLBMRC/fonts/lmroman10-bold.otf") format("opentype");font-weight:600 900;font-display:swap}
+:root{--ink:#24211f;--nav:#282828;--teal:#282828;--paper:#fafafa;--line:#c9c9c9}
+body{font-family:"Latin Modern Roman","Times New Roman",serif;font-size:1.125rem;line-height:1.65}
+header{background:#fff;border-top:2px solid #24211f;border-bottom:1px solid var(--line);padding:.65rem max(1rem,calc((100vw - 74rem)/2))}
+header a{color:var(--ink)}.layout{max-width:76rem;grid-template-columns:12rem minmax(0,54rem);gap:1.5rem;padding:1.25rem 1rem}
+aside nav{gap:.15rem;top:1rem;max-height:calc(100vh - 2rem);overflow:auto;border:1px solid var(--line);background:#fff;padding:.2rem}
+nav a{padding:.32rem .55rem;border-radius:0;border-left:2px solid transparent;line-height:1.32}
+nav a:hover,nav a[aria-current=page]{background:#eee;color:var(--ink)}nav a[aria-current=page]{border-left-color:currentColor;font-weight:700}
+.hero,main>section{border:0;border-radius:0;padding:1rem 0;background:transparent}
+main>section{border-top:1px solid var(--line);margin:1rem 0 1.65rem}
+.hero{margin-bottom:.75rem}.eyebrow{font-weight:400;color:#4d4d4d}
+h1,h2,h3,.contract-text{font-family:inherit}h1{font-size:clamp(2rem,4.7vw,3.2rem);max-width:32ch}
+button,.button{border:1px solid var(--nav);border-radius:.3rem;font-weight:400;padding:.45rem .8rem}
+.secondary{background:#fff;color:var(--ink)}.teacher-toolbar [aria-pressed=true]{color:white}
+.store,.card,.question{border-radius:.35rem}.card:hover{background:#eee}.expected,.question-context,.result,.contract-text{background:#f2f2f2}
+input,textarea,select{border-color:#7f7a73}.teacher-filter select{display:block;width:min(100%,36rem);margin:.35rem 0 .8rem;padding:.45rem;background:white;color:var(--ink);font:inherit;border:1px solid #7f7a73;border-radius:.25rem}
+.teacher-actions{display:flex;flex-wrap:wrap;gap:.45rem}.results-heading{margin-top:1rem}.results-count{color:#4d4d4d}
+@media(max-width:750px){.layout{grid-template-columns:minmax(0,1fr);gap:.6rem}aside nav{display:flex;max-height:none;white-space:nowrap}nav a{border-left:0;border-bottom:2px solid transparent}nav a[aria-current=page]{border-bottom-color:currentColor}}
+@media print{.teacher-filter,.teacher-actions{display:none!important}.layout{display:block}main>section{padding:0}}

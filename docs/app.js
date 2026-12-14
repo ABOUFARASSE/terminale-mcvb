@@ -108,6 +108,7 @@ function studentHeader() {
 function synthesisForm(mission) {
   return '<section><h2>'+(mission===0?'Synthèse du dossier':'Consulter la synthèse de la mission')+'</h2><form id="synthesis"><label>Code de synthèse<input name="code" required maxlength="4" minlength="4" autocomplete="off"></label><button type="submit">Afficher la synthèse</button>'+status+'</form><div id="synthesis-result"></div></section>';
 }
+let depositsPaused=false;
 function render() {
   nav.innerHTML=[['/','Accueil'],...missions.map((m,i)=>['/mission/'+(i+1),'Mission '+(i+1)+' · '+m.title]),['/synthese','Synthèse du dossier'],['/qcm-final','QCM final']].map(([url,label])=>'<a '+(url===pagePath?'aria-current="page" ':'')+'href="'+base+url+(base&&url!=='/'?'/':'')+'">'+esc(label)+'</a>').join('');
   if (teacher) { renderTeacher(); return; }
@@ -131,6 +132,10 @@ function render() {
     content=homeContent()+'<section><h2>Les six missions</h2><div class="grid">'+missions.map((m,i)=>'<a class="card" href="'+base+'/mission/'+(i+1)+(base?'/':'')+'"><strong>Mission '+(i+1)+'</strong><br>'+esc(m.title)+'</a>').join('')+'</div></section>';
   }
   main.innerHTML=(!validMission&&!final&&!overview ? content+studentHeader() : content.replace('</div>','</div>'+studentHeader()));
+  if(depositsPaused){
+    main.insertAdjacentHTML('afterbegin','<p class="pause-notice" role="status"><strong>Dépôts en pause.</strong> Le dossier et ses ressources restent consultables. Les rendus et les QCM seront de nouveau accessibles à la réouverture.</p>');
+    main.querySelectorAll('#activity button[type=submit],#guide button[type=submit],#dossier-guide button[type=submit],#start-quiz').forEach(button=>{button.disabled=true;});
+  }
   const login=document.querySelector('#login');
   if (login) formHandler(login,async data=>{
     student=await api('session', Object.fromEntries(data));
@@ -251,10 +256,27 @@ function matchesSubmission(row,filter) {
 }
 function renderTeacher() {
   main.innerHTML=hero('Terminale MCV B · Dossier 8','Espace enseignant','Consultez et gérez les remises des élèves.')+
-    '<section><form id="teacher"><label>Code enseignant<input type="password" name="code" required autocomplete="off" maxlength="80"></label><button type="submit">Afficher les réponses</button>'+status+'</form><div id="records"></div></section>';
+    '<section><form id="teacher"><label>Code enseignant<input type="password" name="code" required autocomplete="off" maxlength="80"></label><button type="submit">Afficher les réponses</button>'+status+'</form><div id="pause-controls"></div><div id="records"></div></section>';
   const form=document.querySelector('#teacher');
   const target=document.querySelector('#records');
   let records=[], archived=false, busy=false, filter='';
+  const pauseControls=document.querySelector('#pause-controls');
+  function showPauseControls(code,paused) {
+    pauseControls.innerHTML='<div class="teacher-toolbar"><strong>Dépôts élèves '+(paused?'en pause':'ouverts')+'</strong> '+
+      '<button type="button" class="secondary" id="toggle-deposits">'+(paused?'Réactiver les dépôts':'Mettre les dépôts en pause')+'</button></div><p role="status"></p>';
+    const button=pauseControls.querySelector('button');
+    button.onclick=async()=>{
+      button.disabled=true;
+      form.querySelector('button[type=submit]').disabled=true;
+      try{
+        const result=await api('teacher/submission-status',{code,paused:!paused});
+        showPauseControls(code,result.paused);
+        pauseControls.querySelector('button').focus();
+      }catch(error){pauseControls.querySelector('[role=status]').textContent=error.message;}
+      finally{button.disabled=false;form.querySelector('button[type=submit]').disabled=false;}
+    };
+  }
+
   async function load(code) {
     records=await api('teacher',{code,includeArchived:true});
   }
@@ -338,12 +360,17 @@ function renderTeacher() {
   }
   formHandler(form,async(data,out)=>{
     target.replaceChildren();
+    pauseControls.replaceChildren();
     const code=data.get('code');
     await load(code);
     archived=false;
     filter='';
     out.textContent=records.length+' remise(s) chargée(s).';
     showRecords(code);
+    try{const state=await api('submission-status');showPauseControls(code,state.paused);}
+    catch(error){pauseControls.textContent=error.message;}
   });
 }
-api('lessons').then(result=>{missions=result;render();}).catch(error=>{main.textContent=error.message;});
+Promise.all([api('lessons'),teacher?null:api('submission-status').catch(()=>null)])
+  .then(([lessons,state])=>{missions=lessons;depositsPaused=Boolean(state?.paused);render();})
+  .catch(error=>{main.textContent=error.message;});

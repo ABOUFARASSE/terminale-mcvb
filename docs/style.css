@@ -25,3 +25,5 @@ input,textarea,select{border-color:#7f7a73}.teacher-filter select{display:block;
 .teacher-actions{display:flex;flex-wrap:wrap;gap:.45rem}.results-heading{margin-top:1rem}.results-count{color:#4d4d4d}
 @media(max-width:750px){.layout{grid-template-columns:minmax(0,1fr);gap:.6rem}aside nav{display:flex;max-height:none;white-space:nowrap}nav a{border-left:0;border-bottom:2px solid transparent}nav a[aria-current=page]{border-bottom-color:currentColor}}
 @media print{.teacher-filter,.teacher-actions{display:none!important}.layout{display:block}main>section{padding:0}}
+
+.pause-notice{margin:0 0 1rem;padding:.7rem 1rem;border-left:3px solid var(--nav);background:#eee}

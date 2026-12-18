@@ -435,6 +435,35 @@ function renderTeacher() {
     catch(error){pauseControls.textContent=error.message;}
   });
 }
+function guideClient(m, number) {
+  const payment = number === 5;
+  m.context = payment
+    ? 'Vous êtes en stage au service Ventes Business d’IKEA Mulhouse. M. Lémy doit régler une facture de 2 278,01 €. Il vous demande « Si je paie en plusieurs fois, combien vais-je verser à chaque fois ? Est-ce que cela me coûtera plus cher ? » Juliette vous confie la préparation de la réponse avant de valider le dossier.'
+    : 'Au service Ventes Business d’IKEA Mulhouse, vous terminez l’entretien avec M. Lémy. Il peut recevoir sa commande jeudi 26 mars après-midi ou vendredi 27 mars au matin. Son associé pourrait le remplacer. Avant de promettre une heure de passage, vérifiez que le camion peut transporter sa commande et que le livreur peut ajouter un client à sa tournée.';
+  m.instruction = payment
+    ? 'Préparez une fiche de financement pour Juliette. Utilisez la fiche client pour vérifier la demande, puis le tableau « Deux solutions à comparer » pour remplir les cinq cases de calcul. Terminez par un conseil rédigé directement à M. Lémy et la liste des pièces à prévoir.'
+    : 'Préparez une fiche de livraison. À partir du tableau « État du planning utile à la décision », justifiez votre choix pour Juliette. Expliquez ensuite comment réagir si un colis manque. Enfin, écrivez à M. Lémy pour confirmer la livraison.';
+  m.resources = payment
+    ? 'Fiche client de l’exercice • Facture au comptant 2 278,01 €. Encours affiché 0 € (somme restant à rembourser). La fiche ne précise pas si une facilité est encore active. Consultez la règle dans « Contrôler la demande » avant de répondre.'
+    : 'Achat le 13 mars. Livraison au plus tard le 27 mars inclus. Les meubles occupent 25 mètres linéaires, c’est-à-dire 25 m de place dans le camion. Deux limites sont à respecter en même temps, 40 m par créneau et 3 clients par journée. Les deux lignes du jeudi concernent la même journée.';
+  m.workspace.expected = 'À rendre dans « Espace de travail » après identification — '+(payment
+    ? 'deux réponses courtes, cinq montants en euros, un conseil et une liste de justificatifs.'
+    : 'deux calculs en mètres, un choix justifié, des consignes de réception et un message au client.')+' Cliquez sur « Enregistrer mon travail ». Vous pourrez ensuite télécharger votre fiche en PDF.';
+  const hints = payment ? [
+    'Lisez « Contrôler la demande ». Donnez un exemple de moyen de règlement, puis expliquez ce que change un paiement en plusieurs fois. Dans la deuxième case, écrivez la question à poser à M. Lémy avant de lui promettre un accord.',
+    'Pour le paiement en 2 fois, divisez le total de la première ligne par 2. Gardez deux décimales sans arrondir vers le haut. Soustrayez ce premier versement du total pour obtenir le dernier. Pour le paiement en 10 fois, utilisez le total de la seconde ligne. Dernier versement = total − (9 × versement habituel). Frais = total en 10 fois − prix au comptant.',
+    'Commencez par « Monsieur Lémy, si vous souhaitez…, je vous conseille… ». Comparez les deux totaux et le montant à verser chaque mois. Précisez la condition à vérifier. Retrouvez les cinq pièces dans la fiche de financement. Écrivez uniquement leurs noms, sans fournir de données personnelles.'
+  ] : [
+    'Pour chaque ligne du jeudi, écrivez 40 m − … m = … m avant de charger la commande. Reste-t-il au moins 25 m ? Pour chaque journée, ajoutez M. Lémy une seule fois au nombre de clients déjà prévus. Dans la troisième case, indiquez le jour et les heures retenus, puis expliquez pourquoi les deux autres possibilités ne conviennent pas.',
+    'Indiquez qui peut remplacer M. Lémy et à quelle condition. Imaginez que seuls les colis 1, 3 et 4 sont arrivés. Que vérifiez-vous avant de signer ? Une réserve est une remarque écrite qui décrit précisément le problème. Complétez « Sur … colis attendus, … reçus. Il manque… ». Précisez où l’écrire et quel service prévenir.',
+    'Commencez par « Bonjour Monsieur Lémy, nous vous confirmons… ». Annoncez le jour et les heures. Demandez confirmation de l’adresse et du nom de la personne présente, sans les inventer. Rappelez les contrôles avant signature, proposez de rester disponible, remerciez le client et signez au nom du service.'
+  ];
+  m.workspace.blocks.forEach((block,i)=>{block.text=hints[i];});
+  if(payment) m.documents.splice(1,0,{
+    title:'Exemple pour comprendre le dernier centime',
+    text:'Pour une autre facture de 51,01 € en deux fois, la division donne 25,505 €. Le premier versement est de 25,50 €. Il reste 51,01 € − 25,50 € = 25,51 €. Vérifiez vos propres calculs en additionnant les versements. Vous devez retrouver exactement le total de chaque ligne.'
+  });
+}
 Promise.all([api('lessons'),teacher?null:api('submission-status').catch(()=>null)])
-  .then(([lessons,state])=>{missions=lessons;depositsPaused=Boolean(state?.paused);render();})
+  .then(([lessons,state])=>{missions=lessons;if(id===5||id===6) guideClient(missions[id-1],id);depositsPaused=Boolean(state?.paused);render();})
   .catch(error=>{main.textContent=error.message;});

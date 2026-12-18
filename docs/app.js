@@ -150,7 +150,8 @@ function synthesisForm(mission) {
 }
 let depositsPaused=false;
 function render() {
-  nav.innerHTML=[['/','Accueil'],...missions.map((m,i)=>['/mission/'+(i+1),'Mission '+(i+1)+' · '+m.title]),['/synthese','Synthèse du dossier'],['/qcm-final','QCM final']].map(([url,label])=>'<a '+(url===pagePath?'aria-current="page" ':'')+'href="'+base+url+(base&&url!=='/'?'/':'')+'">'+esc(label)+'</a>').join('');
+  nav.innerHTML=[['/','Accueil'],...missions.map((m,i)=>['/mission/'+(i+1),'Mission '+(i+1)+' · '+m.title]),['/corriges','Corrigés types'],['/synthese','Synthèse du dossier'],['/qcm-final','QCM final']].map(([url,label])=>'<a '+(url===pagePath?'aria-current="page" ':'')+'href="'+base+url+(base&&url!=='/'?'/':'')+'">'+esc(label)+'</a>').join('');
+  if(pagePath==='/corriges'){correctionsPage();return;}
   if (teacher) { renderTeacher(); return; }
   let content = '';
   if (validMission) {
@@ -464,6 +465,66 @@ function guideClient(m, number) {
     text:'Pour une autre facture de 51,01 € en deux fois, la division donne 25,505 €. Le premier versement est de 25,50 €. Il reste 51,01 € − 25,50 € = 25,51 €. Vérifiez vos propres calculs en additionnant les versements. Vous devez retrouver exactement le total de chaque ligne.'
   });
 }
-Promise.all([api('lessons'),teacher?null:api('submission-status').catch(()=>null)])
+function decodeBytes(str) {
+  return Uint8Array.from(atob(str),ch=>ch.charCodeAt(0));
+}
+async function openPacket(key,packet) {
+  const b=decodeBytes(packet);
+  return crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12)},key,b.slice(12));
+}
+async function unlockPdfs(code,pack) {
+  const raw=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']);
+  const access=await crypto.subtle.deriveKey({name:'PBKDF2',salt:decodeBytes(pack.salt),iterations:1200000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['decrypt']);
+  let keys;
+  for (const token of pack.tokens) {
+    try { keys=JSON.parse(new TextDecoder().decode(await openPacket(access,token)));break; }
+    catch(e){if(e.name!=='OperationError') throw e;}
+  }
+  if(!keys)return [];
+  return Promise.all(Object.entries(keys).map(async ([num,value])=>{
+    const key=await crypto.subtle.importKey('raw',decodeBytes(value),'AES-GCM',false,['decrypt']);
+    return [num,await openPacket(key,pack.pdfs[num])];
+  }));
+}
+function correctionsPage() {
+  main.innerHTML=hero('Dossier 8 · Terminale MCV B','Corrigés types','Saisissez le code remis par votre enseignant pour afficher les PDF autorisés.')+
+    '<section><h2>Accès aux corrigés</h2><form id="unlock" autocomplete="off"><label>Code à quatre caractères (lettres et chiffres)<input name="access" type="password" minlength="4" maxlength="4" autocomplete="off" required></label><button>Déverrouiller</button></form><p id="feedback" role="status"></p><div id="files"></div><button id="lock" class="secondary" hidden>Verrouiller</button></section>';
+  const form=document.querySelector('#unlock'),field=form.elements.access,button=form.querySelector('button'),lock=document.querySelector('#lock'),feedback=document.querySelector('#feedback'),files=document.querySelector('#files');
+  let urls=[],timer,version=0;
+  function reset(){
+    version++;clearTimeout(timer);urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
+    files.replaceChildren();feedback.textContent='';form.hidden=false;form.style.display='';field.value='';button.disabled=false;lock.hidden=true;
+  }
+  lock.onclick=()=>{reset();field.focus();};
+  window.addEventListener('pagehide',reset);
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(button.disabled)return;
+    const run=++version,code=field.value.trim().toUpperCase();field.value='';
+    if(!/^[A-Z0-9]{4}$/.test(code)){feedback.textContent='Utilisez quatre lettres et chiffres sans espace.';return;}
+    feedback.textContent='Vérification en cours…';button.disabled=true;
+    try {
+      const response=await fetch(base+'/corriges/documents.json');
+      if(!response.ok)throw Error();
+      const documents=await unlockPdfs(code,await response.json());
+      if(run!==version)return;
+      if(!documents.length){feedback.textContent='Code incorrect. Vérifiez le code de votre mission.';field.focus();return;}
+      form.hidden=true;form.style.display='none';lock.hidden=false;
+      feedback.textContent='Comparez votre réponse au corrigé, puis reprenez une étape qui vous a posé problème. Cet espace se verrouille après 10 minutes.';
+      for(const [num,bytes] of documents){
+        const article=document.createElement('article'),title=document.createElement('h3'),link=document.createElement('a');
+        title.textContent='Mission '+num+' · '+missions[num-1].title;
+        link.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));urls.push(link.href);
+        link.download='Corrige_Mission_'+num+'.pdf';link.textContent='Télécharger le corrigé '+num+' (PDF, 2 pages)';
+        article.className='mission-document';article.append(title,link);files.append(article);
+      }
+      timer=setTimeout(reset,600000);
+    } catch(e){if(run===version)feedback.textContent='Chargement impossible. Actualisez la page et réessayez avec un navigateur récent.';}
+    finally{if(run===version)button.disabled=false;}
+  };
+}
+
+if(pagePath==='/corriges'){missions=[{"title":"Réaliser un devis"},{"title":"Établir le contrat de vente"},{"title":"Préparer la facturation"},{"title":"Informer sur les modalités de garantie"},{"title":"Proposer des facilités de paiement"},{"title":"Informer sur les modalités de livraison et prendre congé"}];render();}
+else Promise.all([api('lessons'),teacher?null:api('submission-status').catch(()=>null)])
   .then(([lessons,state])=>{missions=lessons;if(id===5||id===6) guideClient(missions[id-1],id);depositsPaused=Boolean(state?.paused);render();})
   .catch(error=>{main.textContent=error.message;});
